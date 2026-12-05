@@ -89,6 +89,18 @@ button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparen
 @keyframes ripple{0%{transform:scale(.96);opacity:.9}100%{transform:scale(1.12);opacity:0}}
 .best{font-size:.95rem;color:var(--muted);font-weight:600;line-height:1.3}
 .best b{color:var(--red);font-family:var(--serif)}
+.player-name{width:min(100%,280px);padding:9px 12px;border:2px solid var(--green-700);border-radius:12px;font:600 1rem var(--sans);text-align:center;color:var(--ink);background:#fff}
+.player-name:focus{outline:3px solid rgba(232,189,85,.55)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.leaderboard{background:var(--green-50);padding:30px 0}
+.leader-card{max-width:700px;margin:auto;background:var(--cream);border:2px solid var(--gold-2);border-radius:22px;padding:18px;box-shadow:var(--shadow)}
+.leader-card h2{text-align:center;font-family:var(--serif);color:var(--green-800);font-size:clamp(1.35rem,5vw,1.9rem)}
+.leader-note{text-align:center;color:var(--muted);font-size:.9rem;margin:2px 0 12px}
+.leader-list{list-style:none;display:grid;gap:7px}
+.leader-row{display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:9px;background:#fff;border-radius:12px;padding:8px 12px;font-weight:600}
+.leader-row .place{color:var(--green-700);font-family:var(--serif);font-weight:800;text-align:center}
+.leader-row .points{color:var(--red);font-family:var(--serif);font-weight:800}
+.leader-empty{text-align:center;padding:14px;color:var(--muted)}
 
 /* states */
 .gcard[data-s=lobby] .board{display:none}
@@ -236,6 +248,8 @@ body.playing .vstrip{transform:translateY(140%)}
             <span><i>✓</i>সঠিক বক পেলেই পয়েন্ট ও নতুন রাউন্ড</span>
             <span><i>✕</i>ভুল ট্যাপে ২ সেকেন্ড কমবে</span>
           </div>
+          <label class="sr-only" for="playerName">আপনার নাম</label>
+          <input class="player-name" id="playerName" type="text" maxlength="24" autocomplete="nickname" placeholder="খেলার আগে আপনার নাম লিখুন" required>
           <button class="go" id="gStart" type="button">খেলা শুরু করুন ▶</button>
           <p class="best" id="best" hidden>আপনার সেরা স্কোর: <b id="bestN">০</b></p>
         </div>
@@ -263,6 +277,16 @@ body.playing .vstrip{transform:translateY(140%)}
       <div class="cdmini" id="cdMini">ভোটের আর বাকি…</div>
     </aside>
 
+  </div>
+</section>
+
+<section class="leaderboard" id="leaderboard">
+  <div class="wrap">
+    <div class="leader-card">
+      <h2>🏆 সেরা ৩০ খেলোয়াড়</h2>
+      <p class="leader-note" id="leaderNote">স্কোরগুলো লোড হচ্ছে…</p>
+      <ol class="leader-list" id="leaderList" aria-live="polite"></ol>
+    </div>
   </div>
 </section>
 
@@ -357,7 +381,44 @@ var siteToast=(function(){
   var card=$('gcard'),board=$('board'),stage=$('stage'),bar=$('tbar'),barI=bar.firstElementChild;
   var SYM=$('IMG_SYMBOL').src,PORT=$('IMG_PORTRAIT').src;
   var DECOY=['🦆','🐓','🦉','🦜','🐟','🐸','🦢','🐢','🦀','🐍'];
-  var score,time,round,timer,running=false,file=null,best=0;
+  var score,time,round,timer,running=false,file=null,best=0,playerName='';
+  // Add your Supabase project URL and anon key here to share scores across all visitors.
+  var leaderboardConfig=window.BOK_LEADERBOARD||{url:'',anonKey:''};
+  var localScores=[];
+  try{localScores=JSON.parse(localStorage.getItem('bokScores')||'[]');if(!Array.isArray(localScores))localScores=[]}catch(e){localScores=[]}
+  function showLeaderboard(rows,shared){
+    var list=$('leaderList');list.innerHTML='';
+    $('leaderNote').textContent=shared?'সবার সেরা স্কোর':'এই ডিভাইসের সেরা স্কোর';
+    if(!rows.length){var empty=document.createElement('li');empty.className='leader-empty';empty.textContent='এখনো কোনো স্কোর নেই — প্রথম খেলোয়াড় আপনিই হোন!';list.appendChild(empty);return}
+    rows.slice(0,30).forEach(function(row,index){var li=document.createElement('li');li.className='leader-row';
+      var place=document.createElement('span');place.className='place';place.textContent=B(index+1);
+      var name=document.createElement('span');name.textContent=String(row.name||'খেলোয়াড়').slice(0,24);
+      var points=document.createElement('span');points.className='points';points.textContent=B(Number(row.score)||0)+' পয়েন্ট';
+      li.appendChild(place);li.appendChild(name);li.appendChild(points);list.appendChild(li);
+    });
+  }
+  function refreshLeaderboard(){
+    if(!leaderboardConfig.url||!leaderboardConfig.anonKey){
+      localScores.sort(function(a,b){return b.score-a.score});showLeaderboard(localScores,false);return Promise.resolve();
+    }
+    var endpoint=leaderboardConfig.url.replace(/\/$/,'')+'/rest/v1/scores?select=name,score&order=score.desc,created_at.asc&limit=30';
+    return fetch(endpoint,{headers:{apikey:leaderboardConfig.anonKey,Authorization:'Bearer '+leaderboardConfig.anonKey}})
+      .then(function(r){if(!r.ok)throw new Error('leaderboard request failed');return r.json()})
+      .then(function(rows){showLeaderboard(rows,true)})
+      .catch(function(){showLeaderboard(localScores,false);$('leaderNote').textContent='অনলাইন লিডারবোর্ড সংযোগ হয়নি; এই ডিভাইসের স্কোর দেখানো হচ্ছে'})
+  }
+  function submitScore(name,sc){
+    var entry={name:name,score:sc,playedAt:Date.now()};localScores.push(entry);
+    localScores.sort(function(a,b){return b.score-a.score});localScores=localScores.slice(0,50);
+    try{localStorage.setItem('bokScores',JSON.stringify(localScores))}catch(e){}
+    if(!leaderboardConfig.url||!leaderboardConfig.anonKey){refreshLeaderboard();return}
+    fetch(leaderboardConfig.url.replace(/\/$/,'')+'/rest/v1/scores',{method:'POST',headers:{apikey:leaderboardConfig.anonKey,Authorization:'Bearer '+leaderboardConfig.anonKey,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({name:name,score:sc})})
+      .then(function(r){if(!r.ok)throw new Error('score submission failed');return refreshLeaderboard()})
+      .catch(function(){refreshLeaderboard();$('leaderNote').textContent='স্কোরটি এই ডিভাইসে রাখা হয়েছে; অনলাইনে পাঠানো যায়নি'})
+  }
+  refreshLeaderboard();
+  var savedName='';try{savedName=localStorage.getItem('bokPlayerName')||''}catch(e){}
+  $('playerName').value=savedName;
   try{best=parseInt(localStorage.getItem('bokBest'),10)||0}catch(e){}
   function showBest(){if(best>0){$('best').hidden=false;$('bestN').textContent=B(best)}}
   showBest();
@@ -385,6 +446,10 @@ var siteToast=(function(){
   function flash(c){stage.classList.remove('flash-ok','flash-bad');void stage.offsetWidth;stage.classList.add(c)}
   function toCard(){card.scrollIntoView({behavior:'smooth',block:'start'})}
   function start(){
+    playerName=$('playerName').value.trim().slice(0,24);
+    if(!playerName){$('playerName').focus();$('playerName').setCustomValidity('খেলা শুরু করতে আপনার নাম লিখুন');$('playerName').reportValidity();return}
+    $('playerName').setCustomValidity('');
+    try{localStorage.setItem('bokPlayerName',playerName)}catch(e){}
     score=0;time=30;round=1;running=true;file=null;
     state('play');hud();build();
     if(card.getBoundingClientRect().top<0||card.getBoundingClientRect().bottom>innerHeight)toCard();
@@ -403,7 +468,7 @@ var siteToast=(function(){
   });
   function rank(sc){return sc<50?'নবীন পর্যবেক্ষক':sc<110?'তীক্ষ্ণ দৃষ্টি':sc<180?'বক বিশেষজ্ঞ':'বক সম্রাট'}
   function load(u){return new Promise(function(r){var i=new Image();i.onload=function(){r(i)};i.onerror=function(){r(null)};i.src=u})}
-  async function makeCard(sc){
+  async function makeCard(sc,name){
     try{await document.fonts.load('800 60px "Noto Serif Bengali"');await document.fonts.load('600 30px "Hind Siliguri"')}catch(e){}
     var ph=await load(PORT),hr=await load(SYM);
     var F='"Noto Serif Bengali","Hind Siliguri",serif',S='"Hind Siliguri","Noto Sans Bengali",sans-serif';
@@ -427,6 +492,7 @@ var siteToast=(function(){
     fit('কিশোরগঞ্জ জেলা ঐক্য সংগঠন',540,124,'600',34,S,'#e3f1e5',900);
     // SCORE (hero)
     fit('আমার স্কোর',540,262,'700',56,S,'#0b3d22',700);
+    fit(name,540,330,'700',42,S,'#0b3d22',760);
     x.save();x.shadowColor='rgba(245,217,138,.95)';x.shadowBlur=70;
     fit(B(sc),540,500,'800',400,F,'#ffffff',760);
     x.restore();
@@ -459,9 +525,10 @@ var siteToast=(function(){
     if(isBest){best=sc;try{localStorage.setItem('bokBest',String(best))}catch(e){}}
     showBest();
     $('gCard').removeAttribute('src');
-    $('endMsg').innerHTML='আপনি <b>'+rank(sc)+'</b> — স্কোর <b>'+B(sc)+'</b>'+(isBest?'<span class="newrec">নতুন রেকর্ড!</span>':'')+'<br>বন্ধুদের চ্যালেঞ্জ করুন, আর ৭ ডিসেম্বর বক প্রতীকে ভোট দিন।';
+    $('endMsg').innerHTML='<b>'+playerName.replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})+'</b> — আপনি <b>'+rank(sc)+'</b>, স্কোর <b>'+B(sc)+'</b>'+(isBest?'<span class="newrec">নতুন রেকর্ড!</span>':'')+'<br>বন্ধুদের চ্যালেঞ্জ করুন, আর ৭ ডিসেম্বর বক প্রতীকে ভোট দিন।';
     state('end');toCard();
-    var blob=await makeCard(sc);
+    submitScore(playerName,sc);
+    var blob=await makeCard(sc,playerName);
     if(!blob)return;
     file=new File([blob],'Bok-Khuji-Score.jpg',{type:'image/jpeg'});
     $('gCard').src=URL.createObjectURL(blob);
