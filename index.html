@@ -342,6 +342,12 @@ body.playing .vstrip{transform:translateY(140%)}
 </div>
 
 <script>
+window.BOK_LEADERBOARD = {
+  url: 'https://bsixqcshtggzltxigjlz.supabase.co',
+  anonKey: 'sb_publishable_2N2GG0fJ129daKZG3dVxiA_sINniZLg'
+};
+</script>
+<script>
 // images are stored once and reused everywhere
 document.querySelectorAll('img[data-src]').forEach(function(im){var s=document.getElementById(im.getAttribute('data-src'));if(s)im.src=s.src});
 
@@ -402,7 +408,7 @@ var siteToast=(function(){
       localScores.sort(function(a,b){return b.score-a.score});showLeaderboard(localScores,false);return Promise.resolve();
     }
     var endpoint=leaderboardConfig.url.replace(/\/$/,'')+'/rest/v1/scores?select=name,score&order=score.desc,created_at.asc&limit=30';
-    return fetch(endpoint,{headers:{apikey:leaderboardConfig.anonKey,Authorization:'Bearer '+leaderboardConfig.anonKey}})
+    return fetch(endpoint,{headers:{apikey:leaderboardConfig.anonKey}})
       .then(function(r){if(!r.ok)throw new Error('leaderboard request failed');return r.json()})
       .then(function(rows){showLeaderboard(rows,true)})
       .catch(function(){showLeaderboard(localScores,false);$('leaderNote').textContent='অনলাইন লিডারবোর্ড সংযোগ হয়নি; এই ডিভাইসের স্কোর দেখানো হচ্ছে'})
@@ -412,7 +418,7 @@ var siteToast=(function(){
     localScores.sort(function(a,b){return b.score-a.score});localScores=localScores.slice(0,50);
     try{localStorage.setItem('bokScores',JSON.stringify(localScores))}catch(e){}
     if(!leaderboardConfig.url||!leaderboardConfig.anonKey){refreshLeaderboard();return}
-    fetch(leaderboardConfig.url.replace(/\/$/,'')+'/rest/v1/scores',{method:'POST',headers:{apikey:leaderboardConfig.anonKey,Authorization:'Bearer '+leaderboardConfig.anonKey,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({name:name,score:sc})})
+    fetch(leaderboardConfig.url.replace(/\/$/,'')+'/rest/v1/scores',{method:'POST',headers:{apikey:leaderboardConfig.anonKey,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({name:name,score:sc})})
       .then(function(r){if(!r.ok)throw new Error('score submission failed');return refreshLeaderboard()})
       .catch(function(){refreshLeaderboard();$('leaderNote').textContent='স্কোরটি এই ডিভাইসে রাখা হয়েছে; অনলাইনে পাঠানো যায়নি'})
   }
